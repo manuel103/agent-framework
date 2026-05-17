@@ -1,0 +1,174 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* -------------------------------------------------------------------------
+   Design tokens
+
+   Aesthetic: instrument panel. Mono everywhere, amber accent, sharp lines,
+   editorial section rhythm. Inspired by compiler output, terminal UIs, and
+   the calmness of a well-set typographic page.
+   ------------------------------------------------------------------------- */
+
+@layer base {
+  :root {
+    /* Custom easing — see emil-design-eng. Built-in CSS easings lack punch. */
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+    /* Palette — neutral instrument, single accent */
+    --bg: 9 9 11;          /* zinc-950 */
+    --surface: 24 24 27;   /* zinc-900 */
+    --border: 39 39 42;    /* zinc-800 */
+    --border-soft: 31 31 34;
+    --fg: 250 250 250;
+    --fg-dim: 161 161 170; /* zinc-400 */
+    --fg-mute: 113 113 122;/* zinc-500 */
+    --fg-faint: 82 82 91;  /* zinc-600 */
+
+    --accent: 245 166 35;        /* amber #f5a623 */
+    --accent-soft: 245 166 35 / 0.12;
+    --accent-line: 245 166 35 / 0.32;
+
+    --ok: 52 211 153;       /* emerald-400 */
+    --fail: 248 113 113;    /* rose-400 */
+    --warn: 251 191 36;     /* amber-400 */
+  }
+
+  html {
+    color-scheme: dark;
+    font-feature-settings: "ss01", "ss02", "ss03", "calt", "tnum";
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background: rgb(var(--bg));
+    color: rgb(var(--fg));
+    font-family: var(--font-mono), ui-monospace, "SFMono-Regular", monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    letter-spacing: 0;
+
+    /* Atmosphere: a 1px grid + a single bright horizon line under the nav.
+       Both are rendered with linear-gradient pseudo-textures, not images,
+       so they cost nothing.
+    */
+    background-image:
+      linear-gradient(rgba(245, 166, 35, 0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(245, 166, 35, 0.025) 1px, transparent 1px);
+    background-size: 80px 80px;
+    background-position: 0 0;
+  }
+
+  /* The horizon line — a signature mark sitting under the top nav. */
+  body::before {
+    content: "";
+    position: fixed;
+    top: 56px;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgb(var(--accent) / 0.5) 35%,
+      rgb(var(--accent) / 0.5) 65%,
+      transparent
+    );
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* Long-form prose (PR descriptions, diagnoses) gets the sans face.
+     Everything else stays mono. */
+  .prose-sans {
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.65;
+    letter-spacing: -0.005em;
+  }
+
+  ::selection {
+    background-color: rgb(var(--accent) / 0.3);
+    color: rgb(var(--fg));
+  }
+
+  /* Scrollbars: thin, monochrome */
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--border));
+    border-radius: 0;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--fg-faint));
+  }
+
+  /* Focus rings: amber, thin, sharp */
+  :focus-visible {
+    outline: 1px solid rgb(var(--accent));
+    outline-offset: 2px;
+  }
+}
+
+/* Reduced-motion: keep opacity/color transitions; kill movement.
+   Per emil-design-eng accessibility guidance. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@layer utilities {
+  .text-fg { color: rgb(var(--fg)); }
+  .text-fg-dim { color: rgb(var(--fg-dim)); }
+  .text-fg-mute { color: rgb(var(--fg-mute)); }
+  .text-fg-faint { color: rgb(var(--fg-faint)); }
+  .text-accent { color: rgb(var(--accent)); }
+  .text-ok { color: rgb(var(--ok)); }
+  .text-fail { color: rgb(var(--fail)); }
+  .text-warn { color: rgb(var(--warn)); }
+
+  .bg-surface { background-color: rgb(var(--surface) / 0.4); }
+  .bg-surface-solid { background-color: rgb(var(--surface)); }
+  .bg-accent-soft { background-color: rgb(var(--accent) / 0.12); }
+  .border-fg { border-color: rgb(var(--border)); }
+  .border-fg-soft { border-color: rgb(var(--border-soft)); }
+  .border-accent { border-color: rgb(var(--accent) / 0.4); }
+
+  /* Section heading rhythm: §01 LABEL */
+  .section-mark {
+    @apply flex items-baseline gap-3 text-[11px] font-medium uppercase tracking-[0.2em];
+    color: rgb(var(--fg-mute));
+  }
+  .section-mark::before {
+    content: "§";
+    color: rgb(var(--accent));
+    font-weight: 500;
+  }
+
+  /* Caps mono numbers used as data labels */
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A blinking caret for "running" state — terminal idiom */
+  @keyframes caret-blink {
+    0%, 50% { opacity: 1; }
+    50.01%, 100% { opacity: 0; }
+  }
+  .caret-blink {
+    animation: caret-blink 1.2s steps(1, end) infinite;
+  }
+}

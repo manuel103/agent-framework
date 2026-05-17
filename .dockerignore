@@ -1,0 +1,39 @@
+# VCS
+.git
+.gitignore
+
+# Local env
+.env
+.env.local
+.venv
+venv
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.ruff_cache
+.mypy_cache
+*.egg-info
+build
+dist
+
+# IDE
+.vscode
+.idea
+*.swp
+
+# Tests (not needed in runtime image)
+tests
+
+# Frontend (separate build pipeline)
+web/node_modules
+web/.next
+web/dist
+
+# Other
+*.log
+.DS_Store
+docker-compose.override.yml

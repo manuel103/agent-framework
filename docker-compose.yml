@@ -1,0 +1,136 @@
+# Two stacks share this file:
+#
+#  - **Default (dev)**: `docker-compose up` brings up postgres + redis
+#    only. The API + worker run on the host (`uvicorn` / `celery`)
+#    against these dependencies. Fast feedback loop.
+#
+#  - **App-included (prod-like)**: `docker-compose --profile app up`
+#    additionally builds and runs the migrate / api / worker services
+#    from the local `Dockerfile`. Closer to what runs in production.
+#
+# The app services intentionally talk to postgres/redis on their internal
+# service hostnames (not the host-mapped ports), so the API URL inside
+# the network is `http://api:8000` and the DB is `postgres:5432`.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cirepair-postgres
+    environment:
+      POSTGRES_USER: cirepair
+      POSTGRES_PASSWORD: cirepair_dev
+      POSTGRES_DB: cirepair
+    ports:
+      # Host port 5433 → container port 5432.
+      # Avoids colliding with a Homebrew Postgres bound to 127.0.0.1:5432.
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cirepair -d cirepair"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: cirepair-redis
+    # Celery broker + result backend. Point the API at this with
+    # CELERY_BROKER_URL=redis://localhost:6380/0 and run a worker:
+    #   celery -A api.celery_app worker --loglevel=info
+    ports:
+      # Host 6380 → container 6379. Same reasoning as the postgres port
+      # shift: leaves any local Homebrew redis on 6379 untouched.
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ----- App services (opt-in via `--profile app`) ---------------------
+
+  migrate:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cirepair-app:local
+    container_name: cirepair-migrate
+    # One-shot: run alembic to head, then exit. The api/worker services
+    # wait on this completing successfully before starting, guaranteeing
+    # the schema matches the code about to be deployed.
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://cirepair:cirepair_dev@postgres:5432/cirepair
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cirepair-app:local
+    container_name: cirepair-api
+    env_file: .env
+    environment:
+      # Internal service DNS overrides .env's localhost values.
+      DATABASE_URL: postgresql+psycopg://cirepair:cirepair_dev@postgres:5432/cirepair
+      CELERY_BROKER_URL: redis://redis:6379/0
+      AUTO_CREATE_SCHEMA: "false"
+    ports:
+      - "8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  worker:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: cirepair-app:local
+    container_name: cirepair-worker
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://cirepair:cirepair_dev@postgres:5432/cirepair
+      CELERY_BROKER_URL: redis://redis:6379/0
+    # The pipeline launches per-Run Docker workspaces — the worker needs
+    # access to the host Docker daemon. Mounting the socket grants the
+    # worker effective root on the host; only use this in trusted
+    # environments. For untrusted multi-tenant deployments, run the
+    # worker on a dedicated host (or use Firecracker / gVisor).
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    # Concurrency 1: pipelines are CPU- and disk-heavy enough that
+    # parallelism per worker is rarely useful. Scale by adding worker
+    # replicas instead.
+    command:
+      [
+        "celery",
+        "-A", "api.celery_app",
+        "worker",
+        "--loglevel=info",
+        "--concurrency=1",
+      ]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

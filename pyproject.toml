@@ -1,0 +1,80 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "autonomous-ci-repair"
+version = "0.1.0"
+description = "Autonomous CI Repair Agent — workspace runtime, repair loop, and DAG orchestrator"
+requires-python = ">=3.12"
+dependencies = [
+    "agent-framework-core>=1.4",
+    "anthropic>=0.92.0",
+    "docker>=7.1.0",
+    "pydantic>=2.7",
+    # API + persistence (Phase 7)
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.2",
+    "pydantic-settings>=2.5",
+    # Migrations (Phase 10)
+    "alembic>=1.13",
+    # Observability (Phase 9) — runtime treats this as optional; the
+    # observability module is a no-op when keys aren't configured.
+    "langfuse>=2.50,<3",
+    # GitHub App auth (Phase 11) — JWT signing + RSA private-key handling
+    # for installation-token exchange.
+    "pyjwt[crypto]>=2.9",
+    # Background task queue (Phase 12). Optional at runtime: when
+    # CELERY_BROKER_URL is empty, the dispatcher falls back to an
+    # in-process thread so local dev doesn't need Redis.
+    "celery[redis]>=5.4",
+    # Provider abstraction (Phase 15). The `openai` package is imported
+    # lazily inside OpenAIClient — installing the dep here keeps every
+    # `openai/*` model id callable. Anthropic-only setups still work.
+    "openai>=1.50",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-timeout>=2.3",
+    "ruff>=0.5",
+]
+
+[project.scripts]
+ci-repair = "ci_repair.cli:main"
+ci-repair-github = "github_integration.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = [
+    "src/workspace_runtime",
+    "src/ci_repair",
+    "src/orchestrator",
+    "src/file_intelligence",
+    "src/ci_agents",
+    "src/github_integration",
+    "src/api",
+    "src/observability",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "docker: tests that require a working Docker daemon",
+    "llm: tests that make real Anthropic API calls (require ANTHROPIC_API_KEY)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = [
+    # Nested `with` blocks are clearer than combined ones when the inner block
+    # is short and the contexts have different roles (lifecycle vs assertion).
+    "SIM117",
+]
